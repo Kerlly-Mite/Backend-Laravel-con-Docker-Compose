@@ -19,7 +19,9 @@ docker compose up --build
 ```
 La primera vez tarda unos minutos (descarga imágenes e instala dependencias con Composer). Está lista cuando el log de `libroflow-lv-app` muestra `Server running on [http://0.0.0.0:8000]`.
 
-- **Sistema web:** http://cervantes.localhost:8000 (o `borges.localhost:8000`). En http://localhost:8000 eliges la librería.
+- **Sistema web:** http://cervantes.localhost:8001 (o `borges.localhost:8001`). En http://localhost:8001 eliges la librería.
+
+> **Puerto:** por defecto la app usa el **8000**. Si está ocupado, crea un archivo `.env` junto al `docker-compose.yml` con `APP_PORT=8001` (o el puerto que quieras) y vuelve a ejecutar `docker compose up`. En esta guía se usa el 8001.
 - Cuentas de prueba (clave `password`): `admin@cervantes.test`, `cliente@cervantes.test`, `admin@borges.test`, `cliente@borges.test`.
 - Comandos útiles: `docker compose logs -f worker` (correos y tarea programada), `docker compose exec app php artisan test`, `docker compose down -v` (borra la base y empieza de cero).
 
@@ -66,10 +68,10 @@ Tenant: subdominio o cabecera `X-Tenant`. Rutas protegidas: `Authorization: Bear
 
 Ejemplo:
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login -H "X-Tenant: cervantes" \
+TOKEN=$(curl -s -X POST http://localhost:8001/api/auth/login -H "X-Tenant: cervantes" \
   -H "Content-Type: application/json" -d '{"email":"cliente@cervantes.test","password":"password"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 
-curl -X POST http://localhost:8000/api/pedidos -H "X-Tenant: cervantes" -H "Authorization: Bearer $TOKEN" \
+curl -X POST http://localhost:8001/api/pedidos -H "X-Tenant: cervantes" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -d '{"items":[{"libro_id":1,"cantidad":2}]}'
 ```
 
