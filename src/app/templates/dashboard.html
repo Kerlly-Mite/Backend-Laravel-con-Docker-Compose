@@ -1,0 +1,38 @@
+{% extends "layouts/app.html" %}
+{% from "components/macros.html" import badge, tabla_pedidos %}
+{% set admin = usuario.rol == 'admin' %}
+{% block titulo %}Panel{% endblock %}
+{% block cabecera %}Panel{% endblock %}
+{% block contenido %}
+<div class="kpis">
+  <div class="kpi"><span>{{ 'Ingresos confirmados' if admin else 'Total de mis compras' }}</span><strong>{{ ingresos|dinero }}</strong></div>
+  <div class="kpi"><span>Pedidos en curso</span><strong>{{ activos }}</strong></div>
+  {% if admin %}
+  <div class="kpi"><span>Apartados que vencen en 24 h</span><strong>{{ por_vencer }}</strong></div>
+  <div class="kpi"><span>Libros con stock bajo</span><strong>{{ stock_bajo|length }}</strong></div>
+  {% else %}
+  <div class="kpi"><span>Por pagar (apartados)</span><strong>{{ por_estado.get('APARTADO', {}).get('n', 0) }}</strong></div>
+  <div class="kpi"><span>Entregados</span><strong>{{ por_estado.get('ENTREGADO', {}).get('n', 0) }}</strong></div>
+  {% endif %}
+</div>
+
+{% if admin %}
+<div class="dos">
+  <section class="card"><h2>Pedidos por estado</h2>
+    <table><thead><tr><th>Estado</th><th class="der">Pedidos</th><th class="der">Importe</th></tr></thead><tbody>
+    {% for e in ESTADOS %}{% set d = por_estado.get(e, {'n': 0, 'total': 0}) %}
+      <tr><td>{{ badge(e) }}</td><td class="der">{{ d.n }}</td><td class="der">{{ d.total|dinero }}</td></tr>
+    {% endfor %}</tbody></table></section>
+  <section class="card"><h2>Stock bajo (3 o menos)</h2>
+    <table><thead><tr><th>Libro</th><th class="der">Stock</th><th></th></tr></thead><tbody>
+    {% for l in stock_bajo %}<tr><td>{{ l.titulo }}</td><td class="der">{{ l.stock }}</td><td class="der"><a href="/catalogo/{{ l.id }}/editar">Reponer</a></td></tr>
+    {% else %}<tr><td colspan="3" class="vacio">Todo el catálogo tiene stock suficiente.</td></tr>{% endfor %}
+    </tbody></table></section>
+</div>
+{% endif %}
+
+<section class="card"><h2>{{ 'Pedidos recientes' if admin else 'Mis últimos pedidos' }}</h2>
+  {{ tabla_pedidos(recientes, admin) }}
+  <p style="margin:.8rem 0 0"><a href="/ordenes">Ver {{ 'el tablero completo' if admin else 'todos mis pedidos' }} →</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,63 @@
+# Reglas del proyecto — LibroFlow (Laravel)
+
+## Contexto
+
+- Proyecto académico (Caso Práctico, Unidad 3): backend SaaS **multitenant** para **librerías** que procesa **pedidos y apartados** con una máquina de estados, hecho con **Laravel + PostgreSQL**.
+- **Todo se ejecuta dentro de Docker.** No instalar ni usar PHP, Composer ni PostgreSQL en la máquina local.
+- Consulta **`requerimientos.md`** para el checklist de requisitos. Es la fuente de verdad del avance: marca `[x]` cada ítem al completarlo y mantenlo actualizado.
+
+## Stack obligatorio
+
+| Componente | Versión / Detalle |
+|---|---|
+| PHP | 8.4 (`php:8.4-cli-alpine`) |
+| Framework | Laravel 13 (Eloquent, migraciones, Service Container, colas, scheduler) |
+| Base de datos | PostgreSQL 16 (`postgres:16-alpine`) |
+| Multitenancy | Una BD, columna `tenant_id` + scope global de Eloquent; tenant por subdominio (`{slug}.localhost`) o cabecera `X-Tenant` |
+| Autenticación | Web: sesión de Laravel. API: token Bearer propio (hash SHA-256) con middleware |
+| Vistas | Blade + CSS propio (`public/css/app.css`), sin Node ni Vite |
+| Orquestación | Docker Compose: servicios `app`, `worker` (cola + scheduler) y `db` |
+
+## Estructura del repositorio
+
+```
+libroflow-laravel/
+├── .windsurfrules          # este archivo
+├── .syncignore
+├── .dockerignore
+├── requerimientos.md       # checklist de requisitos (referenciado aquí)
+├── README.md
+├── docker-compose.yml
+├── docker/app/             # Dockerfile y entrypoint.sh
+└── src/                    # proyecto Laravel
+    ├── app/
+    │   ├── Enums/EstadoPedido.php          # máquina de estados
+    │   ├── Http/Middleware/                # ResolveTenant, EnsureTenant, AuthenticateApiToken, EnsureRole, MeasureLatency
+    │   ├── Http/Controllers/{Api,Web}/
+    │   ├── Models/                         # Eloquent + trait BelongsToTenant
+    │   ├── Services/PedidoService.php      # lógica transaccional (inyectada por el Service Container)
+    │   ├── Jobs/ · Mail/ · Console/        # notificación asíncrona y expiración programada
+    ├── database/migrations/ · seeders/
+    ├── resources/views/                    # layouts, auth, libros, pedidos, components
+    ├── routes/{web,api,console}.php
+    └── tests/
+```
+
+## Convenciones de trabajo
+
+- El código fuente vive exclusivamente en `./src`.
+- Los comandos de PHP/Artisan se ejecutan **dentro de los contenedores**:
+  - `docker compose exec app php artisan migrate:status`
+  - `docker compose exec app php artisan test`
+- Credenciales de la BD por variables de entorno en `docker-compose.yml`; nunca commitear `.env`.
+- La lógica de negocio va en `app/Services` y `app/Enums`, **nunca en los controladores ni en las vistas**.
+- Toda tabla de negocio lleva `tenant_id` y usa el trait `BelongsToTenant`; evitar `withoutGlobalScopes()` salvo en jobs y comandos.
+- Los cambios de estado pasan siempre por `PedidoService::cambiarEstado()`; el stock se toca solo dentro de `DB::transaction` con `lockForUpdate()`.
+- Cambios de esquema = **migraciones nuevas** (nunca editar una ya aplicada).
+- Seguir PSR-12 y nombres de dominio en español. Responder en español.
+
+## Flujo esperado
+
+1. Completar el checklist de `requerimientos.md` en orden.
+2. Antes de `docker compose up`, el proyecto debe existir en `./src`.
+3. Verificar al final: login en `http://cervantes.localhost:8000`, la API en `/api/*` y las tablas creadas en PostgreSQL.

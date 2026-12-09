@@ -1,0 +1,32 @@
+{% extends "layouts/app.html" %}
+{% from "components/macros.html" import acciones, tabla_pedidos, badge %}
+{% set admin = usuario.rol == 'admin' %}
+{% block titulo %}{{ 'Pedidos' if admin else 'Mis pedidos' }}{% endblock %}
+{% block cabecera %}{{ 'Tablero de pedidos' if admin else 'Mis pedidos' }}{% endblock %}
+{% block contenido %}
+{% if admin %}
+<div class="barra">
+  <form method="post" action="/ordenes/expirar"><button class="btn sec">Liberar apartados vencidos</button></form>
+</div>
+<div class="tablero">
+  {% for col in COLUMNAS %}
+  <div class="col">
+    <h3><span>{{ col }}</span><span>{{ grupos[col]|length }}</span></h3>
+    {% for p in grupos[col] %}
+    <div class="tarjeta">
+      <div class="fila"><a href="/ordenes/{{ p.id }}"><strong>PED-{{ '%06d'|format(p.id) }}</strong></a><small>{{ p.cliente.nombre }}</small></div>
+      <ul>{% for i in p.items %}<li>{{ i.cantidad }} × {{ i.titulo }}</li>{% endfor %}</ul>
+      <div class="fila"><strong>{{ p.total|dinero }}</strong>{% if p.estado == 'APARTADO' %}<small>vence {{ p.expira_en|fecha }}</small>{% endif %}</div>
+      <div class="acciones">{{ acciones(p, usuario.rol, '/ordenes') }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+<section class="card" style="margin-top:1.25rem"><h2>Pedidos cerrados (cancelados, vencidos y devueltos)</h2>
+  {{ tabla_pedidos(cerrados, true) }}
+</section>
+{% else %}
+<section class="card"><h2>Historial</h2>{{ tabla_pedidos(pedidos, false) }}</section>
+{% endif %}
+{% endblock %}
