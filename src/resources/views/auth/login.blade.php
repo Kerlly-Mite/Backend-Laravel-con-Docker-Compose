@@ -16,6 +16,6 @@
             </div>
         </form>
         <p class="demo">Cuentas de prueba (clave <strong>password</strong>):<br>
-            admin@{{ $tenant->slug }}.test · cliente@{{ $tenant->slug }}.test</p>
+            {{ 'admin@'.$tenant->slug.'.test' }} · {{ 'cliente@'.$tenant->slug.'.test' }}</p>
     </div>
 @endsection

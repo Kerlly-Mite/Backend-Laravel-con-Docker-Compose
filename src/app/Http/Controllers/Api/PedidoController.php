@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\EstadoPedido;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CambiarEstadoRequest;
+use App\Http\Requests\PagoRequest;
 use App\Http\Requests\StorePedidoRequest;
 use App\Http\Resources\PedidoResource;
 use App\Models\Pedido;
@@ -57,6 +58,14 @@ class PedidoController extends Controller
         return new PedidoResource($this->pedidos->cambiarEstado($pedido, $nuevo, $request->user()));
     }
 
+    /** POST /api/pedidos/{id}/pago  (cobra con la pasarela; 402 si la tarjeta se rechaza) */
+    public function pagar(PagoRequest $request, int $id): PedidoResource
+    {
+        $pedido = $this->buscar($request, $id);
+
+        return new PedidoResource($this->pedidos->pagar($pedido, $request->user(), $request->validated('token_tarjeta')));
+    }
+
     /** GET /api/resumen (admin) */
     public function resumen(): JsonResponse
     {
@@ -81,7 +90,7 @@ class PedidoController extends Controller
 
     private function buscar(Request $request, int $id): Pedido
     {
-        $consulta = Pedido::with(['cliente', 'items.libro', 'eventos.usuario']);
+        $consulta = Pedido::with(['cliente', 'items.libro', 'eventos.usuario', 'pagos']);
 
         if (! $request->user()->esAdmin()) {
             $consulta->where('user_id', $request->user()->id);

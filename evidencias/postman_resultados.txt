@@ -1,0 +1,230 @@
+newman
+
+LibroFlow - SaaS de pedidos (API)
+
+❏ 0. Seguridad básica (middlewares)
+↳ Sin librería → 400 (EnsureTenant)
+  GET http://localhost:8001/api/libros [400 Bad Request, 385B, 39ms]
+  ✓  Responde 400
+
+↳ Sin token → 401 (AuthenticateApiToken)
+  GET http://localhost:8001/api/libros [401 Unauthorized, 372B, 24ms]
+  ✓  Responde 401
+
+↳ Login con clave incorrecta → 401
+  POST http://localhost:8001/api/auth/login [401 Unauthorized, 343B, 226ms]
+  ✓  Responde 401
+
+❏ 1. Autenticación
+↳ Login administrador (Cervantes)
+  POST http://localhost:8001/api/auth/login [200 OK, 501B, 225ms]
+  ✓  Responde 200
+  ✓  Devuelve token Bearer
+  ✓  Rol admin
+
+↳ Login cliente (Cervantes)
+  POST http://localhost:8001/api/auth/login [200 OK, 504B, 224ms]
+  ✓  Responde 200
+
+↳ Login administrador (Borges, otra librería)
+  POST http://localhost:8001/api/auth/login [200 OK, 495B, 228ms]
+  ✓  Responde 200
+
+↳ ¿Quién soy? (GET /auth/yo)
+  GET http://localhost:8001/api/auth/yo [200 OK, 401B, 26ms]
+  ✓  Responde 200
+  ✓  Librería correcta
+
+❏ 2. Catálogo (ORM + rol admin)
+↳ Listar libros
+  GET http://localhost:8001/api/libros [200 OK, 1.42kB, 27ms]
+  ✓  Responde 200
+  ✓  Hay libros
+
+↳ Crear libro (admin) → 201
+  POST http://localhost:8001/api/libros [201 Created, 431B, 29ms]
+  ✓  Responde 201
+
+↳ Editar precio del libro (admin) → queda en auditoría
+  PUT http://localhost:8001/api/libros/13 [200 OK, 426B, 30ms]
+  ✓  Responde 200
+  ✓  Precio actualizado
+
+↳ Crear libro como cliente → 403 (EnsureRole)
+  POST http://localhost:8001/api/libros [403 Forbidden, 358B, 25ms]
+  ✓  Responde 403
+
+↳ Libro con datos inválidos → 422
+  POST http://localhost:8001/api/libros [422 Unprocessable Content, 499B, 26ms]
+  ✓  Responde 422
+
+❏ 3. Pedido, pago y flujo de estados
+↳ Crear pedido (apartado) → 201
+  POST http://localhost:8001/api/pedidos [201 Created, 805B, 37ms]
+  ✓  Responde 201
+  ✓  Estado pendiente
+
+↳ Cantidad 0 → 422 (validación)
+  POST http://localhost:8001/api/pedidos [422 Unprocessable Content, 457B, 27ms]
+  ✓  Responde 422
+
+↳ Stock insuficiente → 409
+  POST http://localhost:8001/api/pedidos [409 Conflict, 388B, 28ms]
+  ✓  Responde 409
+
+↳ Cliente intenta marcar 'pagado' sin pagar → 403
+  PUT http://localhost:8001/api/pedidos/7/estado [403 Forbidden, 387B, 29ms]
+  ✓  Responde 403
+
+↳ Pagar con tarjeta sin fondos → 402
+  POST http://localhost:8001/api/pedidos/7/pago [402 Payment Required, 362B, 31ms]
+  ✓  Responde 402
+  ✓  Mensaje de rechazo
+
+↳ Pagar con Visa de prueba → 200 (pagado)
+  POST http://localhost:8001/api/pedidos/7/pago [200 OK, 1.33kB, 40ms]
+  ✓  Responde 200
+  ✓  Estado pagado
+  ✓  Pago aprobado con referencia
+  ✓  El intento rechazado también quedó registrado
+
+↳ Pagar otra vez → no cobra dos veces
+  POST http://localhost:8001/api/pedidos/7/pago [200 OK, 1.33kB, 33ms]
+  ✓  Responde 200
+  ✓  Un solo pago aprobado
+
+↳ Cliente intenta procesar → 403
+  PUT http://localhost:8001/api/pedidos/7/estado [403 Forbidden, 395B, 30ms]
+  ✓  Responde 403
+
+↳ Admin salta de Pagado a Entregado → 409
+  PUT http://localhost:8001/api/pedidos/7/estado [409 Conflict, 392B, 50ms]
+  ✓  Responde 409
+
+↳ Admin: Procesando
+  PUT http://localhost:8001/api/pedidos/7/estado [200 OK, 1.44kB, 36ms]
+  ✓  Responde 200
+  ✓  procesando
+
+↳ Admin: Enviado
+  PUT http://localhost:8001/api/pedidos/7/estado [200 OK, 1.54kB, 36ms]
+  ✓  Responde 200
+  ✓  enviado
+
+↳ Admin: Entregado
+  PUT http://localhost:8001/api/pedidos/7/estado [200 OK, 1.65kB, 42ms]
+  ✓  Responde 200
+  ✓  entregado
+
+↳ Detalle del pedido (historial + pagos)
+  GET http://localhost:8001/api/pedidos/7 [200 OK, 1.65kB, 38ms]
+  ✓  Responde 200
+  ✓  Historial con 5 cambios
+  ✓  Tiene pagos
+
+↳ Mis pedidos
+  GET http://localhost:8001/api/pedidos [200 OK, 2.16kB, 30ms]
+  ✓  Responde 200
+
+❏ 4. Cancelación y devolución de stock
+↳ Crear otro pedido
+  POST http://localhost:8001/api/pedidos [201 Created, 808B, 36ms]
+  ✓  Responde 201
+
+↳ Admin registra pago en caja
+  PUT http://localhost:8001/api/pedidos/9/estado [200 OK, 1.09kB, 38ms]
+  ✓  Responde 200
+  ✓  Pago por caja
+
+↳ Cliente cancela → stock devuelto y pago reembolsado
+  PUT http://localhost:8001/api/pedidos/9/estado [200 OK, 1.18kB, 39ms]
+  ✓  Responde 200
+  ✓  cancelado
+  ✓  Pago reembolsado
+
+❏ 5. Aislamiento entre librerías (multitenant)
+↳ Token de Cervantes usado en Borges → 403
+  GET http://localhost:8001/api/pedidos [403 Forbidden, 357B, 24ms]
+  ✓  Responde 403
+
+↳ Admin de Borges pide un pedido de Cervantes → 404
+  GET http://localhost:8001/api/pedidos/7 [404 Not Found, 374B, 25ms]
+  ✓  Responde 404
+
+↳ Cliente pide el resumen de admin → 403
+  GET http://localhost:8001/api/resumen [403 Forbidden, 357B, 23ms]
+  ✓  Responde 403
+
+❏ 6. Administración y auditoría
+↳ Resumen por estado (admin)
+  GET http://localhost:8001/api/resumen [200 OK, 535B, 26ms]
+  ✓  Responde 200
+  ✓  Incluye entregado
+
+↳ Auditoría completa (admin)
+  GET http://localhost:8001/api/auditoria [200 OK, 7.67kB, 27ms]
+  ✓  Responde 200
+  ✓  Hay registros
+
+↳ Auditoría: pagos
+  GET http://localhost:8001/api/auditoria?accion=pago [200 OK, 2.48kB, 28ms]
+  ✓  Responde 200
+  ✓  Aprobados, rechazados y reembolsos
+
+↳ Auditoría: cambios del catálogo (antes → después)
+  GET http://localhost:8001/api/auditoria?accion=libro.actualizado [200 OK, 1.1kB, 27ms]
+  ✓  Responde 200
+  ✓  Guarda el precio anterior y el nuevo
+
+↳ Auditoría de otra librería no se mezcla
+  GET http://localhost:8001/api/auditoria [200 OK, 3.28kB, 29ms]
+  ✓  Responde 200
+  ✓  No aparece el libro creado en Cervantes
+
+↳ Auditoría como cliente → 403
+  GET http://localhost:8001/api/auditoria [403 Forbidden, 357B, 23ms]
+  ✓  Responde 403
+
+↳ Liberar apartados vencidos (admin)
+  POST http://localhost:8001/api/pedidos/expirar [200 OK, 311B, 26ms]
+  ✓  Responde 200
+  ✓  Devuelve cuántos liberó
+
+❏ 7. Cerrar sesión
+↳ Logout del cliente
+  POST http://localhost:8001/api/auth/logout [200 OK, 330B, 25ms]
+  ✓  Responde 200
+
+↳ El token ya no sirve → 401
+  GET http://localhost:8001/api/pedidos [401 Unauthorized, 351B, 21ms]
+  ✓  Responde 401
+
+❏ 8. Límite de intentos de login
+↳ 6.º intento seguido → 429
+  POST http://localhost:8001/api/auth/login   POST http://localhost:8001/api/auth/login   POST http://localhost:8001/api/auth/login   POST http://localhost:8001/api/auth/login   POST http://localhost:8001/api/auth/login [401 Unauthorized, 342B, 32ms]
+[401 Unauthorized, 342B, 54ms]
+[401 Unauthorized, 342B, 75ms]
+[401 Unauthorized, 342B, 97ms]
+[401 Unauthorized, 342B, 118ms]
+  POST http://localhost:8001/api/auth/login [429 Too Many Requests, 312B, 22ms]
+  ✓  Responde 429
+
+┌─────────────────────────┬───────────────────┬───────────────────┐
+│                         │          executed │            failed │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              iterations │                 1 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│                requests │                47 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│            test-scripts │                42 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│      prerequest-scripts │                 1 │                 0 │
+├─────────────────────────┼───────────────────┼───────────────────┤
+│              assertions │                67 │                 0 │
+├─────────────────────────┴───────────────────┴───────────────────┤
+│ total run duration: 4.1s                                        │
+├─────────────────────────────────────────────────────────────────┤
+│ total data received: 28.94kB (approx)                           │
+├─────────────────────────────────────────────────────────────────┤
+│ average response time: 51ms [min: 21ms, max: 228ms, s.d.: 56ms] │
+└─────────────────────────────────────────────────────────────────┘

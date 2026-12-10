@@ -23,6 +23,7 @@ class PedidoResource extends JsonResource
                 'email' => $this->cliente->email,
             ]),
             'items' => PedidoItemResource::collection($this->whenLoaded('items')),
+            'pagos' => PagoResource::collection($this->whenLoaded('pagos')),
             'historial' => $this->whenLoaded('eventos', fn () => $this->eventos->map(fn ($e) => [
                 'de' => $e->de,
                 'a' => $e->a,

@@ -1,0 +1,49 @@
+PHPUnit 12.5.45 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.3.6
+Configuration: /home/claude/review/lf/src/phpunit.xml
+
+Time: 00:01.085, Memory: 63.00 MB
+
+Estado Pedido (Tests\Unit\EstadoPedido)
+ ✔ Camino feliz del pedido
+ ✔ Transiciones invalidas
+ ✔ Cancelado y entregado son finales
+ ✔ Solo cancelar libera stock
+
+Pago Auditoria (Tests\Feature\PagoAuditoria)
+ ✔ Pago aprobado pasa a pagado y queda registrado
+ ✔ Pago rechazado responde 402 y el pedido sigue pendiente
+ ✔ Pagar dos veces no cobra dos veces
+ ✔ Validaciones y permisos del pago
+ ✔ Admin registra pago en caja y cancelar reembolsa
+ ✔ Auditoria registra cambios del catalogo con antes y despues
+ ✔ Auditoria registra login fallido y flujo del pedido
+ ✔ Auditoria solo para admin y de su libreria
+ ✔ Pantalla de auditoria y pago web
+ ✔ Login bloquea despues de 5 intentos
+ ✔ El mismo correo puede registrarse en otra libreria
+
+Pedido Api (Tests\Feature\PedidoApi)
+ ✔ Sin token responde 401
+ ✔ Sin tenant responde 400
+ ✔ Apartar reserva stock y responde 201
+ ✔ Stock insuficiente responde 409
+ ✔ Flujo completo con roles
+ ✔ Cancelar devuelve el stock
+ ✔ Token de otra libreria responde 403
+ ✔ Cliente no ve pedidos de otro cliente ni usa rutas de admin
+ ✔ Comando expira apartados vencidos
+
+Seeder (Tests\Feature\Seeder)
+ ✔ Los datos de ejemplo se cargan una sola vez
+
+Web (Tests\Feature\Web)
+ ✔ La portada lista las librerias
+ ✔ Rutas protegidas redirigen al login
+ ✔ Login correcto e incorrecto
+ ✔ Cliente ve su panel y no las rutas de admin
+ ✔ Admin ve el tablero
+
+OK (30 tests, 143 assertions)
+{"tool":"phpunit","result":"passed","tests":30,"passed":30,"assertions":143,"duration_ms":1086}

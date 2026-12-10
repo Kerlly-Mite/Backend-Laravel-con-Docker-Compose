@@ -7,7 +7,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#3b6df0">
+    <meta name="theme-color" content="#0e94a8">
     <title>@yield('titulo', 'LibroFlow') · {{ $tenant?->name }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -42,6 +42,12 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 12H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
             {{ $usuario->esAdmin() ? 'Pedidos' : 'Mis pedidos' }}
         </a>
+        @if ($usuario->esAdmin())
+            <a href="{{ route('auditoria.index') }}" @class(['activo' => request()->routeIs('auditoria.*')])>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+                Auditoría
+            </a>
+        @endif
         <form method="POST" action="{{ route('logout') }}">
             @csrf
             <button class="drawer-salir" type="submit">

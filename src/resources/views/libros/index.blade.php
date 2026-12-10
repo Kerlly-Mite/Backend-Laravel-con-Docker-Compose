@@ -30,7 +30,8 @@
     <div class="libros">
         @forelse ($libros as $libro)
             <article class="libro">
-                <div class="portada" style="background: hsl({{ crc32($libro->titulo) % 360 }}, 75%, 90%)">{{ mb_strtoupper(mb_substr($libro->titulo, 0, 2)) }}</div>
+                @php $tono = 155 + crc32($libro->titulo) % 45; @endphp
+                <div class="portada" style="background: linear-gradient(135deg, hsl({{ $tono }}, 62%, 88%), hsl({{ $tono + 25 }}, 68%, 86%))">{{ mb_strtoupper(mb_substr($libro->titulo, 0, 2)) }}</div>
                 <div class="libro-cuerpo">
                     <h3>{{ $libro->titulo }}</h3>
                     <small>{{ $libro->autor }}</small>

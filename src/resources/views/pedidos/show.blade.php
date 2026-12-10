@@ -28,6 +28,45 @@
         </section>
     </div>
 
+    @if (! auth()->user()->esAdmin() && $pedido->estado === \App\Enums\EstadoPedido::Pendiente)
+        <section class="tarjeta-panel pago-caja" id="pagar">
+            <h2>Pagar con tarjeta</h2>
+            <p class="muted" style="margin-top:0">Pasarela de pagos simulada: elige una tarjeta de prueba. No se cobra dinero real.</p>
+            <form method="POST" action="{{ route('pedidos.pagar', $pedido->id) }}" class="pago-form">
+                @csrf
+                <div class="campo" style="flex:1;margin:0">
+                    <label for="token_tarjeta">Tarjeta</label>
+                    <select id="token_tarjeta" name="token_tarjeta" required>
+                        @foreach (\App\Services\Pagos\PasarelaSimulada::tarjetasDePrueba() as $token => $etiqueta)
+                            <option value="{{ $token }}">{{ $etiqueta }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button class="btn" type="submit">Pagar ${{ number_format((float) $pedido->total, 2) }}</button>
+            </form>
+        </section>
+    @endif
+
+    @if ($pedido->pagos->isNotEmpty())
+        <section class="tarjeta-panel">
+            <h2>Pagos</h2>
+            <div class="tabla-wrap"><table>
+                <thead><tr><th>Fecha</th><th>Método</th><th>Tarjeta / referencia</th><th class="der">Monto</th><th>Resultado</th></tr></thead>
+                <tbody>
+                @foreach ($pedido->pagos as $pago)
+                    <tr>
+                        <td>{{ $pago->created_at->format('d/m/Y H:i') }}</td>
+                        <td>{{ $pago->metodo === 'caja' ? 'Caja' : 'Tarjeta' }}</td>
+                        <td>{{ $pago->tarjeta ?? '—' }}<br><small>{{ $pago->referencia ?? $pago->mensaje }}</small></td>
+                        <td class="der">${{ number_format((float) $pago->monto, 2) }}</td>
+                        <td><span class="badge p-{{ $pago->estado }}">{{ ucfirst($pago->estado) }}</span></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table></div>
+        </section>
+    @endif
+
     <section class="tarjeta-panel">
         <h2>Libros del pedido</h2>
         <div class="tabla-wrap"><table>

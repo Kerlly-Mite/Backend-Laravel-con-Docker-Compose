@@ -16,13 +16,8 @@
                 <button class="btn chico">{{ $siguiente[1] }}</button>
             </form>
         @endif
-        @if ($puedePagar)
-            <form method="POST" action="{{ route('pedidos.estado', $pedido->id) }}">
-                @csrf
-                <input type="hidden" name="estado" value="pagado">
-                <input type="hidden" name="volver" value="{{ $volver }}">
-                <button class="btn chico">Pagar</button>
-            </form>
+        @if ($puedePagar && $volver !== '/pedidos/'.$pedido->id)
+            <a class="btn chico" href="{{ route('pedidos.show', $pedido->id) }}#pagar">Pagar</a>
         @endif
         @if ($puedeCancelar)
             <form method="POST" action="{{ route('pedidos.estado', $pedido->id) }}" data-confirmar="¿Cancelar este pedido? Se devolverá el stock.">

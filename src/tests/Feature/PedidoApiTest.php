@@ -84,7 +84,8 @@ class PedidoApiTest extends TestCase
         $adm = $this->cabeceras('admin@test.test');
         $id = $this->apartar($cli)->json('data.id');
 
-        $this->putJson("/api/pedidos/$id/estado", ['estado' => 'pagado'], $cli)->assertOk()->assertJsonPath('data.estado', 'pagado');
+        $this->putJson("/api/pedidos/$id/estado", ['estado' => 'pagado'], $cli)->assertStatus(403); // el cliente paga con tarjeta
+        $this->postJson("/api/pedidos/$id/pago", ['token_tarjeta' => 'tok_visa'], $cli)->assertOk()->assertJsonPath('data.estado', 'pagado');
         $this->putJson("/api/pedidos/$id/estado", ['estado' => 'procesando'], $cli)->assertStatus(403);
         $this->putJson("/api/pedidos/$id/estado", ['estado' => 'enviado'], $adm)->assertStatus(409);
         $this->putJson("/api/pedidos/$id/estado", ['estado' => 'procesando'], $adm)->assertOk();

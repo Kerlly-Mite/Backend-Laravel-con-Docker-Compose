@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Enums\EstadoPedido;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CambiarEstadoRequest;
+use App\Http\Requests\PagoRequest;
 use App\Models\Pedido;
 use App\Services\PedidoService;
 use Illuminate\Http\Request;
@@ -66,6 +67,15 @@ class PedidoController extends Controller
         return redirect()->to($destino)->with('ok', "Pedido {$encontrado->codigo}: ahora está {$nuevo->etiqueta()}.");
     }
 
+    /** Pago con tarjeta desde la pantalla del pedido (pasarela simulada). */
+    public function pagar(PagoRequest $request, int $pedido)
+    {
+        $encontrado = $this->buscar($request, $pedido);
+        $this->pedidos->pagar($encontrado, $request->user(), $request->validated('token_tarjeta'));
+
+        return redirect()->route('pedidos.show', $encontrado->id)->with('ok', "Pago aprobado. El pedido {$encontrado->codigo} ya está pagado.");
+    }
+
     public function expirar()
     {
         $n = $this->pedidos->expirarVencidos();
@@ -75,7 +85,7 @@ class PedidoController extends Controller
 
     private function buscar(Request $request, int $id): Pedido
     {
-        $consulta = Pedido::with(['cliente', 'items.libro', 'eventos.usuario']);
+        $consulta = Pedido::with(['cliente', 'items.libro', 'eventos.usuario', 'pagos']);
 
         if (! $request->user()->esAdmin()) {
             $consulta->where('user_id', $request->user()->id);

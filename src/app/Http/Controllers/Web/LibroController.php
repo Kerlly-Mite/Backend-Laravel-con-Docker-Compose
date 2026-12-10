@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LibroRequest;
 use App\Models\Libro;
+use App\Services\Auditor;
 use Illuminate\Http\Request;
 
 class LibroController extends Controller
@@ -22,9 +23,10 @@ class LibroController extends Controller
         return view('libros.index', compact('libros', 'q'));
     }
 
-    public function store(LibroRequest $request)
+    public function store(LibroRequest $request, Auditor $auditor)
     {
-        Libro::create($request->validated());
+        $libro = Libro::create($request->validated());
+        $auditor->registrar('libro.creado', $libro, ['titulo' => $libro->titulo, 'precio' => (float) $libro->precio, 'stock' => $libro->stock]);
 
         return redirect()->route('libros.index')->with('ok', 'Libro agregado al catálogo.');
     }
@@ -34,9 +36,14 @@ class LibroController extends Controller
         return view('libros.edit', ['libro' => Libro::findOrFail($libro)]);
     }
 
-    public function update(LibroRequest $request, int $libro)
+    public function update(LibroRequest $request, int $libro, Auditor $auditor)
     {
-        Libro::findOrFail($libro)->update($request->validated());
+        $modelo = Libro::findOrFail($libro);
+        $antes = $modelo->getAttributes();
+        $modelo->update($request->validated());
+        if ($cambios = Auditor::cambios($antes, $modelo)) {
+            $auditor->registrar('libro.actualizado', $modelo, ['titulo' => $modelo->titulo, 'cambios' => $cambios]);
+        }
 
         return redirect()->route('libros.index')->with('ok', 'Libro actualizado.');
     }

@@ -39,6 +39,9 @@ La primera vez tarda unos minutos (descarga imágenes e instala dependencias con
 | Transacción atómica y concurrencia (T4) | `DB::transaction` + `lockForUpdate()` |
 | Service Container / inyección de dependencias (T3, T4) | `AppServiceProvider` (singleton `TenantManager`), `PedidoService` en constructores |
 | Jobs y colas (T4) | `Jobs/NotificarCambioPedido`, `Mail/PedidoActualizado` |
+| Pasarela de pagos (contrato + simulada) | `Contracts/PasarelaPago`, `Services/Pagos/PasarelaSimulada`, tabla `pagos` |
+| Auditoría (bitácora) | `Services/Auditor`, modelo `Auditoria`, pantalla `/auditoria` y `GET /api/auditoria` |
+| Límite de intentos (fuerza bruta) | `RateLimiter` `login` (5/min) y `api` (120/min) en `AppServiceProvider` |
 | Tarea programada | `Console/Commands/ExpirarPedidos` + `routes/console.php` |
 
 ### Flujo de una petición a la API
@@ -50,8 +53,20 @@ Pendiente ─► Pagado ─► Procesando ─► Enviado ─► Entregado
     │          │           │
     └──────────┴───────────┴──► Cancelado  (devuelve el stock)
 ```
-*Pendiente* es el apartado: reserva el stock durante 48 horas (`LIBROFLOW_APARTADO_HORAS`). Si no se paga, el scheduler lo cancela solo. El pago es **simulado**.
+*Pendiente* es el apartado: reserva el stock durante 48 horas (`LIBROFLOW_APARTADO_HORAS`). Si no se paga, el scheduler lo cancela solo.
 El cliente solo paga o cancela lo suyo; el resto de pasos es del administrador.
+
+## Pagos
+- El cliente paga con tarjeta: `POST /api/pedidos/{id}/pago` con `{"token_tarjeta": "tok_visa"}` (en la web, botón **Pagar** del pedido).
+- La pasarela es **simulada** (no cobra dinero real) y está detrás de la interfaz `PasarelaPago`; para un proveedor real solo se cambia el binding.
+- Tarjetas de prueba: `tok_visa` y `tok_mastercard` se aprueban; `tok_rechazada` y `tok_sin_fondos` se rechazan con **402**.
+- Cada intento (aprobado o rechazado) queda en la tabla `pagos`. Pagar dos veces no cobra dos veces (bloqueo del pedido + idempotencia).
+- El administrador puede registrar un pago en caja (`PUT .../estado` con `pagado`). Si se cancela un pedido ya pagado, el pago se marca como reembolsado.
+
+## Auditoría
+La tabla `auditorias` guarda **quién** hizo **qué**, sobre **qué registro**, con **qué datos** (por ejemplo, precio anterior y nuevo) desde **qué IP** y **cuándo**:
+inicios de sesión (correctos y fallidos), cierres de sesión, registros de clientes, libros creados y editados, pedidos creados, cambios de estado y pagos (aprobados, rechazados y reembolsados).
+El administrador la consulta en **Auditoría** (menú) o en `GET /api/auditoria?accion=pago`. Cada librería ve solo la suya.
 
 ## API REST
 Tenant: subdominio o cabecera `X-Tenant`. Rutas protegidas: `Authorization: Bearer <token>`.
@@ -64,7 +79,11 @@ Tenant: subdominio o cabecera `X-Tenant`. Rutas protegidas: `Authorization: Bear
 | POST | `/api/pedidos` → **201** | autenticado |
 | GET | `/api/pedidos` · `/api/pedidos/{id}` | cliente (suyos) / admin (todos) |
 | PUT | `/api/pedidos/{id}/estado` | según el estado (idempotente) |
+| POST | `/api/pedidos/{id}/pago` | dueño del pedido (o admin) · **402** si se rechaza |
 | GET · POST | `/api/resumen` · `/api/pedidos/expirar` | admin |
+| GET | `/api/auditoria?accion=&entidad=&entidad_id=` | admin |
+
+Errores: **400** sin librería · **401** sin token o token inválido · **402** pago rechazado · **403** sin permiso u otra librería · **404** no existe (o es de otro) · **409** regla de negocio (stock, transición) · **422** validación · **429** demasiados intentos.
 
 Ejemplo:
 ```bash
@@ -82,6 +101,12 @@ Eager loading, notificaciones por cola, expiración programada, opcache, 4 worke
 ```bash
 docker compose exec app php artisan test
 ```
+30 pruebas automáticas (API, pagos, auditoría, pantallas, máquina de estados y datos de ejemplo). Usan SQLite en memoria, así que no borran los datos de Docker.
+
+## Postman
+Importa `postman/LibroFlow.postman_collection.json` y usa **Run collection**: son 42 peticiones con 67 comprobaciones automáticas
+(middlewares, catálogo, flujo completo con pago, cancelación, aislamiento entre librerías, auditoría, logout y límite de intentos).
+Si tu app usa el puerto 8000, cambia la variable `base_url` de la colección.
 
 ## Subir a GitHub
 ```bash

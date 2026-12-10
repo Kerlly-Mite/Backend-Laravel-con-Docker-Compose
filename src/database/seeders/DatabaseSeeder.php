@@ -43,9 +43,9 @@ class DatabaseSeeder extends Seeder
             $libros = Libro::orderBy('id')->get();
             $p1 = $pedidos->crear($cliente, [['libro_id' => $libros[0]->id, 'cantidad' => 1]]);
             $p2 = $pedidos->crear($cliente, [['libro_id' => $libros[2]->id, 'cantidad' => 2]]);
-            $pedidos->cambiarEstado($p2, EstadoPedido::Pagado, $cliente);
+            $pedidos->pagar($p2, $cliente, 'tok_visa');                         // pago con tarjeta (pasarela simulada)
             $p3 = $pedidos->crear($cliente, [['libro_id' => $libros[3]->id, 'cantidad' => 1]]);
-            $pedidos->cambiarEstado($p3, EstadoPedido::Pagado, $cliente);
+            $pedidos->cambiarEstado($p3, EstadoPedido::Pagado, $admin);             // pago registrado en caja
             $pedidos->cambiarEstado($p3, EstadoPedido::Procesando, $admin);
         }
 

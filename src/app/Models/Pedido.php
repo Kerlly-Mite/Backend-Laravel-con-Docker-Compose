@@ -35,6 +35,11 @@ class Pedido extends Model
         return $this->hasMany(PedidoItem::class);
     }
 
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class)->orderBy('id');
+    }
+
     public function eventos(): HasMany
     {
         return $this->hasMany(PedidoEvento::class)->orderBy('id');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegistroRequest;
 use App\Models\User;
+use App\Services\Auditor;
 use App\Tenancy\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +18,7 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
-    public function login(LoginRequest $request, TenantManager $tenants)
+    public function login(LoginRequest $request, TenantManager $tenants, Auditor $auditor)
     {
         $credenciales = [
             'email' => $request->validated('email'),
@@ -26,10 +27,13 @@ class AuthController extends Controller
         ];
 
         if (! Auth::attempt($credenciales, $request->boolean('recordar'))) {
+            $auditor->registrar('login.fallido', null, ['email' => $credenciales['email'], 'canal' => 'web']);
+
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
 
         $request->session()->regenerate();
+        $auditor->registrar('login.ok', Auth::user(), ['canal' => 'web'], Auth::id());
 
         return redirect()->intended(route('panel'));
     }
@@ -39,7 +43,7 @@ class AuthController extends Controller
         return view('auth.registro');
     }
 
-    public function registro(RegistroRequest $request, TenantManager $tenants)
+    public function registro(RegistroRequest $request, TenantManager $tenants, Auditor $auditor)
     {
         $usuario = User::create([
             'name' => $request->validated('name'),
@@ -50,13 +54,15 @@ class AuthController extends Controller
         ]);
 
         Auth::login($usuario);
+        $auditor->registrar('usuario.registrado', $usuario, ['email' => $usuario->email], $usuario->id);
         $request->session()->regenerate();
 
         return redirect()->route('panel')->with('ok', 'Cuenta creada. ¡Bienvenido a '.$tenants->tenant()->name.'!');
     }
 
-    public function logout(Request $request)
+    public function logout(Request $request, Auditor $auditor)
     {
+        $auditor->registrar('logout', $request->user(), ['canal' => 'web']);
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
