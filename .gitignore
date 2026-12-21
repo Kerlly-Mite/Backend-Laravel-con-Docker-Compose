@@ -1,7 +1,12 @@
+# Secretos (solo se versiona .env.example)
+.env
+.env.*
+!.env.example
+
+# Python / herramientas locales
 __pycache__/
 *.pyc
 *.db
-.env
 .venv/
 .pytest_cache/
 .idea/

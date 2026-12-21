@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuditoriaController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LibroController;
 use App\Http\Controllers\Api\PedidoController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +12,9 @@ use Illuminate\Support\Facades\Route;
 | Cadena de middlewares:  ResolveTenant (grupo api) → tenant → auth.token → throttle → rol:admin
 | Tenant: subdominio ({slug}.localhost) o cabecera  X-Tenant: cervantes
 */
+// Sonda de salud (sin tenant ni token): BD y Redis por nombre de servicio interno.
+Route::get('/health', HealthController::class);
+
 Route::middleware('tenant')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 

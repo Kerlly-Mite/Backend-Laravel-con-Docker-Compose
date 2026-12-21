@@ -1,0 +1,26 @@
+# =============================================================================
+#  PERFIL DE DESARROLLO LOCAL (opcional, NO usar en el despliegue endurecido)
+#  Agrega el bind mount del codigo fuente para hot-reload.
+#
+#    docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+#
+#  El despliegue endurecido (revision cruzada) usa SOLO compose.yaml.
+# =============================================================================
+services:
+  api:
+    build:
+      target: dev
+    image: libroflow-api:dev
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./src:/var/www/html
+  worker:
+    image: libroflow-api:dev
+    volumes:
+      - ./src:/var/www/html
+  scheduler:
+    image: libroflow-api:dev
+    volumes:
+      - ./src:/var/www/html

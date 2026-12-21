@@ -1,4 +1,54 @@
+# =============================================================================
+#  .dockerignore - solo entra al contexto lo que la imagen necesita
+# =============================================================================
+# Control de versiones y herramientas del IDE
 .git
+.github
+.gitignore
+.gitattributes
+.idea
+.vscode
+.windsurfrules
+.syncignore
+**/.DS_Store
+**/Thumbs.db
+
+# Secretos: NUNCA dentro de la imagen
+.env
+.env.*
+src/.env
+src/.env.*
+**/auth.json
+
+# Orquestacion, documentacion y evidencias (no son codigo ejecutable)
+compose*.yaml
+docker-compose*.yml
+README.md
+requerimientos.md
+evidencias
+postman
+docs
+
+# Dependencias y artefactos que se generan dentro de la etapa builder
 src/vendor
 src/node_modules
-src/.env
+src/public/build
+src/public/hot
+src/public/storage
+
+# Caches, logs y archivos de pruebas locales
+src/bootstrap/cache/*.php
+src/storage/logs/*
+src/storage/framework/cache/data/*
+src/storage/framework/sessions/*
+src/storage/framework/views/*
+src/storage/framework/testing/*
+src/storage/framework/.listo
+src/storage/debugbar
+src/storage/*.key
+src/.phpunit.result.cache
+src/.phpunit.cache
+src/database/*.sqlite
+src/tests
+src/phpunit.xml
+src/.editorconfig

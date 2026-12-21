@@ -3,12 +3,17 @@
 > Marcar `[x]` al completar cada ítem. Todos los comandos corren dentro de Docker.
 > Leyenda: `[x]` hecho en el código · `[ ]` falta comprobarlo en tu equipo.
 
-## 1. Infraestructura Docker
-- [x] `docker-compose.yml` con `app` (Laravel), `worker` (cola + scheduler) y `db` (PostgreSQL 16)
-- [x] `docker/app/Dockerfile` (PHP 8.4, `pdo_pgsql`, opcache) y `entrypoint.sh` (composer install, clave, migraciones y datos de ejemplo)
-- [x] Healthcheck en `db` y `depends_on: service_healthy`
-- [x] `.windsurfrules`, `.syncignore` y `.dockerignore`
-- [ ] Probar `docker compose up --build` y abrir `http://cervantes.localhost:8000`
+## 1. Infraestructura Docker (U4 · endurecida)
+- [x] `compose.yaml` con `api`, `worker` (cola Redis), `scheduler`, `db` (PostgreSQL 16) y `redis` (Redis 7)
+- [x] Bloques `services`, `networks` (bridge `libroflow-net`), `volumes` (nombrados) y `env_file` (.env fuera de Git)
+- [x] `.env.example` sin secretos reales; `.env` y `src/.env` ignorados por Git y por Docker
+- [x] `docker/app/Dockerfile` multi-stage (builder → runtime), `composer --no-dev --optimize-autoloader`, usuario `appuser`
+- [x] Sin bind mounts de código en el perfil endurecido (solo en `compose.dev.yaml`)
+- [x] PostgreSQL y Redis sin `ports:` (solo `expose:`); único puerto publicado: la API
+- [x] Healthchecks: `pg_isready`, `redis-cli ping`, `GET /up`; `depends_on` con `service_healthy`; `restart: unless-stopped`
+- [x] `cap_drop: ALL` y `no-new-privileges` en los contenedores PHP
+- [ ] Probar `docker compose up -d --build` y abrir `http://cervantes.localhost:8000`
+- [ ] Validación cruzada en máquina ajena (revisor) y acta del compañero evaluado
 
 ## 2. Arquitectura (T1 · MVC y entorno ágil)
 - [x] Patrón MVC de Laravel: Modelos (Eloquent), Vistas (Blade) y Controladores (`Web` y `Api`)

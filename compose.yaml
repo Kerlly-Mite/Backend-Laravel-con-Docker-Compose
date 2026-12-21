@@ -1,0 +1,143 @@
+# =============================================================================
+#  LibroFlow - Orquestacion ENDURECIDA con Docker Compose
+#
+#   Host ──► :${APP_PORT} ──► api (Laravel)  ◄── UNICO puerto publicado
+#                               │
+#        red privada "libroflow-net" (bridge, DNS por nombre de servicio)
+#                               │
+#        worker (queue:work) · scheduler (schedule:work) · db:5432 · redis:6379
+#                                                   (solo expose, SIN ports)
+#
+#  Uso:  cp .env.example .env   &&   docker compose up -d --build
+# =============================================================================
+name: libroflow
+
+# Bloque comun para los 3 contenedores PHP (api, worker y scheduler).
+x-laravel: &laravel
+  image: libroflow-api:1.0
+  env_file:
+    - .env                       # secretos fuera del codigo (NO se sube a Git)
+  volumes:
+    - app-storage:/var/www/html/storage
+  networks:
+    - backend
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+
+  # --- API REST Laravel: unico punto de entrada HTTP --------------------------
+  api:
+    <<: *laravel
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+      target: runtime
+    container_name: libroflow-api
+    environment:
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  # --- Worker de colas (Background Jobs en Redis) -----------------------------
+  worker:
+    <<: *laravel
+    container_name: libroflow-worker
+    command: ["php", "artisan", "queue:work", "redis", "--tries=3", "--sleep=1", "--max-time=3600"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy   # espera a que las migraciones terminen
+    healthcheck:
+      disable: true
+
+  # --- Tarea programada (libera apartados vencidos cada minuto) ---------------
+  scheduler:
+    <<: *laravel
+    container_name: libroflow-scheduler
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # --- PostgreSQL: SIN ports, solo accesible dentro de la red -----------------
+  db:
+    image: postgres:16-alpine
+    container_name: libroflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Define DB_DATABASE en .env}
+      POSTGRES_USER: ${DB_USERNAME:?Define DB_USERNAME en .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    expose:
+      - "5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # --- Redis (colas + cache): SIN ports, con contrasena y persistencia AOF ----
+  redis:
+    image: redis:7-alpine
+    container_name: libroflow-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    expose:
+      - "6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  backend:
+    name: libroflow-net
+    driver: bridge
+
+volumes:
+  pgdata:
+    name: libroflow-pgdata
+  redisdata:
+    name: libroflow-redisdata
+  app-storage:
+    name: libroflow-storage

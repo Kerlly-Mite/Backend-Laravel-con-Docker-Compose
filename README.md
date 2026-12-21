@@ -5,25 +5,112 @@ Incluye pantallas web (Blade) y una **API RESTful** protegida con middlewares de
 
 ## Estructura
 ```
-libroflow-laravel/
-├── .windsurfrules · .syncignore · .dockerignore
+Sistema-de-pedidos/
+├── compose.yaml             # ORQUESTACIÓN ENDURECIDA: api · worker · scheduler · db · redis
+├── compose.dev.yaml         # (opcional) perfil de desarrollo con bind mount / hot-reload
+├── .env.example             # plantilla de variables SIN secretos reales (el .env NO se sube)
+├── .dockerignore            # excluye .git, .env, vendor, tests, logs, evidencias…
+├── docker/app/
+│   ├── Dockerfile           # multi-stage: builder → base → (dev) → runtime, usuario appuser
+│   └── entrypoint.sh        # APP_KEY, caches de producción y migraciones (solo en api)
 ├── requerimientos.md        # checklist
-├── docker-compose.yml       # app · worker (cola + scheduler) · db
-├── docker/app/              # Dockerfile + entrypoint.sh
 └── src/                     # proyecto Laravel (app/, database/, resources/, routes/, tests/)
 ```
 
-## Ejecutar
-```bash
-docker compose up --build
+## Arquitectura de red y puertos (Docker Compose)
 ```
-La primera vez tarda unos minutos (descarga imágenes e instala dependencias con Composer). Está lista cuando el log de `libroflow-lv-app` muestra `Server running on [http://0.0.0.0:8000]`.
+                      Máquina anfitriona (host)
+   Navegador / Postman / curl
+            │  http://localhost:${APP_PORT}  (8000 por defecto)
+            ▼   ÚNICO puerto publicado  (ports: "8000:8000")
+┌────────────────────────── red privada libroflow-net (driver: bridge) ──────────────────────────┐
+│                                                                                                 │
+│   ┌──────────────┐  DNS "db"     ┌───────────────────┐        ┌───────────────────────────┐     │
+│   │ api (Laravel)│──────────────►│ db  PostgreSQL 16 │◄───────│ worker  queue:work redis  │     │
+│   │ appuser:8000 │               │ expose 5432       │        │ appuser (sin puertos)     │     │
+│   │ healthy: /up │──────┐        │ vol libroflow-pgdata       └─────────────┬─────────────┘     │
+│   └──────────────┘      │        └───────────────────┘                      │                   │
+│                         │ DNS "redis" ┌────────────────────┐               │                   │
+│                         └────────────►│ redis 7 (colas+cache)◄──────────────┘                   │
+│   ┌───────────────────────────┐       │ expose 6379 · clave │                                   │
+│   │ scheduler  schedule:work  │──────►│ vol libroflow-redisdata                                 │
+│   └───────────────────────────┘       └────────────────────┘                                   │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+   ✗ localhost:5432 y localhost:6379 NO son accesibles desde el host (sin ports:)
+```
 
-- **Sistema web:** http://cervantes.localhost:8001 (o `borges.localhost:8001`). En http://localhost:8001 eliges la librería.
+| Servicio | Imagen | Puerto en el host | Usuario | Healthcheck | Reinicio |
+|---|---|---|---|---|---|
+| `api` | `libroflow-api:1.0` (multi-stage) | **8000** (único) | `appuser` | `GET /up` | `unless-stopped` |
+| `worker` | `libroflow-api:1.0` | — | `appuser` | — | `unless-stopped` |
+| `scheduler` | `libroflow-api:1.0` | — | `appuser` | — | `unless-stopped` |
+| `db` | `postgres:16-alpine` | — (`expose: 5432`) | postgres | `pg_isready` | `unless-stopped` |
+| `redis` | `redis:7-alpine` | — (`expose: 6379`) | redis | `redis-cli ping` | `unless-stopped` |
 
-> **Puerto:** por defecto la app usa el **8000**. Si está ocupado, crea un archivo `.env` junto al `docker-compose.yml` con `APP_PORT=8001` (o el puerto que quieras) y vuelve a ejecutar `docker compose up`. En esta guía se usa el 8001.
+Orden de arranque: `db` y `redis` **healthy** → `api` (migraciones + seeder) **healthy** → `worker` y `scheduler`.
+
+## Despliegue en una máquina limpia
+Requisitos: Docker Desktop / Docker Engine 24+ con Docker Compose v2.
+
+```bash
+git clone https://github.com/Kerlly-Mite/Sistema-de-pedidos.git
+cd Sistema-de-pedidos
+cp .env.example .env            # Windows PowerShell:  Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps               # esperar a que api, db y redis digan (healthy)
+```
+- No hay que editar código. `APP_KEY` puede quedar vacía: el contenedor `api` genera una clave segura la primera vez y la guarda en el volumen `libroflow-storage`.
+- Si el puerto 8000 está ocupado, cambia `APP_PORT` en `.env` (por ejemplo `APP_PORT=8001`).
+- **Sistema web:** http://cervantes.localhost:8000 (o `borges.localhost:8000`). En http://localhost:8000 eliges la librería.
+- **Salud de la API:** http://localhost:8000/up y http://localhost:8000/api/health (comprueba PostgreSQL y Redis por nombre de servicio).
 - Cuentas de prueba (clave `password`): `admin@cervantes.test`, `cliente@cervantes.test`, `admin@borges.test`, `cliente@borges.test`.
-- Comandos útiles: `docker compose logs -f worker` (correos y tarea programada), `docker compose exec app php artisan test`, `docker compose down -v` (borra la base y empieza de cero).
+
+### Comandos de diagnóstico en vivo
+```bash
+docker compose ps                                   # estado (healthy) y puertos
+docker compose logs -f api worker                   # arranque y jobs de la cola
+docker compose stats                                # consumo de CPU / memoria
+docker compose exec -it api whoami                  # -> appuser
+docker compose exec -it api id                      # -> uid=1000(appuser) gid=1000(appgroup)
+docker compose exec -it worker id
+docker compose exec -it api php artisan migrate:status
+docker image ls libroflow-api                       # tamaño de la imagen final
+```
+
+### Prueba de cierre de puertos (desde el host)
+```bash
+# Linux / macOS / Git Bash
+nc -zv localhost 5432 ; nc -zv localhost 6379       # -> Connection refused
+ss -tlnp | grep -E ':5432|:6379'                    # -> sin resultados
+# Windows PowerShell
+Test-NetConnection localhost -Port 5432             # -> TcpTestSucceeded : False
+Test-NetConnection localhost -Port 6379             # -> TcpTestSucceeded : False
+# Comunicación interna por DNS (sí funciona)
+docker compose exec api php -r "var_dump(gethostbyname('db'), gethostbyname('redis'));"
+curl http://localhost:8000/api/health               # -> {"status":"ok","checks":{"database":"up","redis":"up"}}
+```
+
+### Prueba de reinicio automático (resiliencia)
+Se simula la caída del proceso principal **dentro** del contenedor (como un fallo real):
+```bash
+docker compose exec worker kill 1                          # el proceso queue:work termina
+docker compose ps                                          # worker vuelve a "Up X seconds" solo
+docker inspect -f "{{.RestartCount}}" libroflow-worker     # -> 1 (Docker lo reinició)
+```
+> `docker kill` y `docker compose kill/stop` cuentan como **parada manual**, y Docker no aplica
+> `restart: unless-stopped` a una parada manual. Si lo usaste, vuelve a levantarlo con `docker compose up -d`.
+
+### Persistencia (volúmenes nombrados)
+```bash
+docker compose down               # elimina contenedores y red, CONSERVA los volúmenes
+docker compose up -d
+# los pedidos creados siguen ahí.  `docker compose down -v` sí borra todo (empezar de cero).
+docker volume ls | grep libroflow
+```
+
+### Perfil de desarrollo (opcional)
+El despliegue endurecido no usa bind mounts. Solo para programar en local con hot-reload:
+`docker compose -f compose.yaml -f compose.dev.yaml up -d --build`
 
 ## Arquitectura (mapa de las diapositivas)
 | Concepto | Dónde está |
@@ -42,7 +129,9 @@ La primera vez tarda unos minutos (descarga imágenes e instala dependencias con
 | Pasarela de pagos (contrato + simulada) | `Contracts/PasarelaPago`, `Services/Pagos/PasarelaSimulada`, tabla `pagos` |
 | Auditoría (bitácora) | `Services/Auditor`, modelo `Auditoria`, pantalla `/auditoria` y `GET /api/auditoria` |
 | Límite de intentos (fuerza bruta) | `RateLimiter` `login` (5/min) y `api` (120/min) en `AppServiceProvider` |
-| Tarea programada | `Console/Commands/ExpirarPedidos` + `routes/console.php` |
+| Tarea programada | `Console/Commands/ExpirarPedidos` + `routes/console.php` (contenedor `scheduler`) |
+| Contenerización endurecida (U4) | `docker/app/Dockerfile` multi-stage sin root, `compose.yaml` con red bridge, volúmenes, healthchecks y `env_file` |
+| Colas y caché en Redis (U4) | `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`, contenedor `worker` |
 
 ### Flujo de una petición a la API
 1. `POST /api/pedidos` con JSON → 2. `ResolveTenant` (subdominio o `X-Tenant`) → 3. `AuthenticateApiToken` valida el token y que pertenezca al tenant → 4. `PedidoService` abre la transacción y bloquea los libros → 5. Eloquent inserta el pedido y descuenta el stock → 6. *commit* y respuesta **201**; la notificación sale por la cola.
@@ -87,26 +176,28 @@ Errores: **400** sin librería · **401** sin token o token inválido · **402**
 
 Ejemplo:
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:8001/api/auth/login -H "X-Tenant: cervantes" \
+TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login -H "X-Tenant: cervantes" \
   -H "Content-Type: application/json" -d '{"email":"cliente@cervantes.test","password":"password"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 
-curl -X POST http://localhost:8001/api/pedidos -H "X-Tenant: cervantes" -H "Authorization: Bearer $TOKEN" \
+curl -X POST http://localhost:8000/api/pedidos -H "X-Tenant: cervantes" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -d '{"items":[{"libro_id":1,"cantidad":2}]}'
 ```
 
 ## Latencia
-Eager loading, notificaciones por cola, expiración programada, opcache, 4 workers, `vendor` en volumen de Docker, cabecera `X-Process-Time-ms` y log de consultas lentas.
+Eager loading, notificaciones por cola en Redis, caché en Redis, expiración programada, opcache (sin revalidar en producción), 4 workers, caches de configuración/rutas/vistas (`php artisan optimize`), cabecera `X-Process-Time-ms` y log de consultas lentas.
 
 ## Pruebas
+La imagen de producción no incluye dependencias de desarrollo ni la carpeta `tests/`, así que las pruebas se ejecutan con el perfil de desarrollo:
 ```bash
-docker compose exec app php artisan test
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+docker compose exec api php artisan test
 ```
 30 pruebas automáticas (API, pagos, auditoría, pantallas, máquina de estados y datos de ejemplo). Usan SQLite en memoria, así que no borran los datos de Docker.
 
 ## Postman
 Importa `postman/LibroFlow.postman_collection.json` y usa **Run collection**: son 42 peticiones con 67 comprobaciones automáticas
 (middlewares, catálogo, flujo completo con pago, cancelación, aislamiento entre librerías, auditoría, logout y límite de intentos).
-Si tu app usa el puerto 8000, cambia la variable `base_url` de la colección.
+La colección usa el puerto 8001 en `base_url`; con el despliegue por defecto cámbiala a `http://localhost:8000`.
 
 ## Subir a GitHub
 ```bash
@@ -115,4 +206,4 @@ git branch -M main
 git remote add origin https://github.com/TU_USUARIO/libroflow-laravel.git
 git push -u origin main
 ```
-El `.gitignore` de `src/` ya evita subir `.env` y `vendor/`.
+Los `.gitignore` evitan subir `.env` y `vendor/`; solo se versiona `.env.example`.

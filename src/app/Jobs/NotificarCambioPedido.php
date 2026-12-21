@@ -11,7 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Notificación asíncrona al cliente (cola `database`): la respuesta HTTP no espera al envío del correo.
+ * Notificación asíncrona al cliente (cola en Redis, `QUEUE_CONNECTION=redis`): la respuesta HTTP no espera al envío del correo.
  * Un worker (`php artisan queue:work`) lo procesa en segundo plano, con reintentos.
  */
 class NotificarCambioPedido implements ShouldQueue
