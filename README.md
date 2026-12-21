@@ -53,8 +53,8 @@ Orden de arranque: `db` y `redis` **healthy** → `api` (migraciones + seeder) *
 Requisitos: Docker Desktop / Docker Engine 24+ con Docker Compose v2.
 
 ```bash
-git clone https://github.com/Kerlly-Mite/Sistema-de-pedidos.git
-cd Sistema-de-pedidos
+git clone https://github.com/Kerlly-Mite/Backend-Laravel-con-Docker-Compose.git
+cd Backend-Laravel-con-Docker-Compose
 cp .env.example .env            # Windows PowerShell:  Copy-Item .env.example .env
 docker compose up -d --build
 docker compose ps               # esperar a que api, db y redis digan (healthy)
